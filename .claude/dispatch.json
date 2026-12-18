@@ -1,0 +1,17 @@
+{
+  "tracker": "github",
+  "codeHost": "github",
+  "baseBranch": "main",
+  "branchPrefix": "dispatch/",
+  "landing": "auto-merge",
+  "mergeMethod": "merge",
+  "review": "agent",
+  "maxWorkers": 2,
+  "idlePoll": 0,
+  "commands": {
+    "setup": "",
+    "build": "",
+    "test": "",
+    "e2e": ""
+  }
+}
