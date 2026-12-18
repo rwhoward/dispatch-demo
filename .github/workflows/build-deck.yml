@@ -46,3 +46,6 @@ jobs:
           if count < 1:
               sys.exit(f"FAIL: {path} has no slides")
           EOF
+
+      - name: Check deck content
+        run: python -m deck.check
