@@ -7,7 +7,7 @@
   "mergeMethod": "merge",
   "review": "agent",
   "maxWorkers": 1,
-  "idlePoll": 0,
+  "idlePoll": 10,
   "commands": {
     "setup": "python -m pip install -r requirements.txt",
     "build": "python -m deck.build",
