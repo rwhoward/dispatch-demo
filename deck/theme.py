@@ -31,12 +31,14 @@ TITLE_SLIDE_SUBTITLE_SIZE = Pt(28)
 SMALL_SIZE = Pt(16)
 SLIDE_TITLE_SIZE = Pt(36)
 BODY_SIZE = Pt(22)
+# One step below BODY_SIZE, for text inside the boxes of a flow.
+FLOW_STEP_SIZE = Pt(18)
 
 # Layout.
 MARGIN = Inches(0.75)
 CONTENT_WIDTH = SLIDE_WIDTH - 2 * MARGIN
 ACCENT_BAR_HEIGHT = Inches(0.08)
-# Where the body of a slide made by add_blank_slide starts.
+# Where the body of a titled slide starts, below its title and accent rule.
 BODY_TOP = Inches(1.8)
 
 # Diagrams and tables.
@@ -151,13 +153,22 @@ def add_title_slide(prs, title, subtitle, footer=None):
     return slide
 
 
-def add_content_slide(prs, title, bullets):
-    """Add a slide with a title and a list of bullet points."""
+def add_blank_slide(prs, title):
+    """Add a slide with a title and accent rule, and an empty body to draw in.
+
+    The body starts at BODY_TOP and ends MARGIN above the bottom edge.
+    """
     slide = new_slide(prs)
     set_title(slide, MARGIN, Inches(0.5), CONTENT_WIDTH, Inches(0.9), title)
     add_bar(slide, MARGIN, Inches(1.5), Inches(1.0))
+    return slide
 
-    top = Inches(1.8)
+
+def add_content_slide(prs, title, bullets):
+    """Add a slide with a title and a list of bullet points."""
+    slide = add_blank_slide(prs, title)
+
+    top = BODY_TOP
     box = slide.shapes.add_textbox(MARGIN, top, CONTENT_WIDTH,
                                    SLIDE_HEIGHT - top - MARGIN)
     frame = box.text_frame
@@ -171,15 +182,59 @@ def add_content_slide(prs, title, bullets):
     return slide
 
 
-def add_blank_slide(prs, title):
-    """Add a slide with a title and accent rule and an empty body.
+def add_flow_slide(prs, title, steps, caption=None):
+    """Add a titled slide with a left-to-right flow of steps and a caption.
 
-    The body starts at BODY_TOP. The caller adds its own shapes there.
+    Returns the slide.
     """
-    slide = new_slide(prs)
-    set_title(slide, MARGIN, Inches(0.5), CONTENT_WIDTH, Inches(0.9), title)
-    add_bar(slide, MARGIN, Inches(1.5), Inches(1.0))
+    slide = add_blank_slide(prs, title)
+    top = BODY_TOP + Inches(0.8)
+    height = Inches(1.3)
+    add_flow(slide, steps, top, height)
+    if caption:
+        add_text(slide, MARGIN, top + height + Inches(0.6), CONTENT_WIDTH,
+                 Inches(0.6), caption, color=ACCENT)
     return slide
+
+
+def add_flow(slide, steps, top, height=Inches(1.2), gap=Inches(0.4)):
+    """Draw steps left to right as boxes joined by arrows, across the margins.
+
+    Each box holds one step's text, centred. A right-arrow shape sits in each
+    gap, pointing at the next step. Returns the step boxes, in order.
+    """
+    count = len(steps)
+    box_width = int((CONTENT_WIDTH - gap * (count - 1)) / count)
+    arrow_width = int(gap * 0.6)
+    arrow_height = int(height * 0.3)
+
+    boxes = []
+    for i, step in enumerate(steps):
+        left = MARGIN + i * (box_width + gap)
+        box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top,
+                                     box_width, height)
+        _plain_fill(box, PRIMARY)
+        _fill(box, step, size=FLOW_STEP_SIZE, color=BACKGROUND,
+              font=TITLE_FONT, bold=True, align=PP_ALIGN.CENTER,
+              anchor=MSO_ANCHOR.MIDDLE)
+        box.text_frame.margin_left = box.text_frame.margin_right = Inches(0.05)
+        boxes.append(box)
+
+        if i < count - 1:
+            arrow_left = left + box_width + int((gap - arrow_width) / 2)
+            arrow_top = top + int((height - arrow_height) / 2)
+            arrow = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, arrow_left,
+                                           arrow_top, arrow_width,
+                                           arrow_height)
+            _plain_fill(arrow, MUTED)
+    return boxes
+
+
+def _plain_fill(shape, color):
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = color
+    shape.line.fill.background()
+    shape.shadow.inherit = False
 
 
 def add_box(slide, left, top, width, height, text, *, fill=PRIMARY,
