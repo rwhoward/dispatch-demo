@@ -4,8 +4,9 @@ Slide modules use these instead of hard-coded colors and sizes.
 """
 
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Emu, Inches, Pt
 
 # Slide size: 16:9.
@@ -34,6 +35,13 @@ BODY_SIZE = Pt(22)
 MARGIN = Inches(0.75)
 CONTENT_WIDTH = SLIDE_WIDTH - 2 * MARGIN
 ACCENT_BAR_HEIGHT = Inches(0.08)
+# Where the body of a slide made by add_blank_slide starts.
+BODY_TOP = Inches(1.8)
+
+# Diagrams and tables.
+LINE_WIDTH = Pt(2)
+TABLE_ROW_HEIGHT = Inches(0.6)
+TABLE_CELL_MARGIN = Inches(0.12)
 
 # The default template's "Title Only" layout: one title placeholder, so every
 # slide has a real title (slide.shapes.title) for outlines and screen readers.
@@ -112,6 +120,106 @@ def add_content_slide(prs, title, bullets):
         _style_run(paragraph.add_run(), f"•  {bullet}", BODY_SIZE, TEXT,
                    BODY_FONT, False)
     return slide
+
+
+def add_blank_slide(prs, title):
+    """Add a slide with a title and accent rule and an empty body.
+
+    The body starts at BODY_TOP. The caller adds its own shapes there.
+    """
+    slide = new_slide(prs)
+    set_title(slide, MARGIN, Inches(0.5), CONTENT_WIDTH, Inches(0.9), title)
+    add_bar(slide, MARGIN, Inches(1.5), Inches(1.0))
+    return slide
+
+
+def add_box(slide, left, top, width, height, text, *, fill=PRIMARY,
+            color=BACKGROUND, outline=None, size=BODY_SIZE, bold=True):
+    """Add a rounded box with centered text, used as a diagram node."""
+    box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, left, top,
+                                 width, height)
+    box.fill.solid()
+    box.fill.fore_color.rgb = fill
+    if outline is None:
+        box.line.fill.background()
+    else:
+        box.line.color.rgb = outline
+        box.line.width = LINE_WIDTH
+    box.shadow.inherit = False
+    _fill(box, text, size=size, color=color, font=BODY_FONT, bold=bold,
+          align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    return box
+
+
+def add_arrow(slide, start, end, *, color=MUTED, width=LINE_WIDTH):
+    """Join two shapes with a straight arrow pointing at end.
+
+    The arrow runs between the sides that face each other, and is glued to
+    both shapes, so it follows them if they're moved in PowerPoint.
+    """
+    # Connection sites on a rectangle: 0 top, 1 left, 2 bottom, 3 right.
+    if start.left + start.width <= end.left:
+        start_site, end_site = 3, 1
+    elif end.left + end.width <= start.left:
+        start_site, end_site = 1, 3
+    elif start.top + start.height <= end.top:
+        start_site, end_site = 2, 0
+    else:
+        start_site, end_site = 0, 2
+
+    arrow = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 0, 0, 0, 0)
+    arrow.begin_connect(start, start_site)
+    arrow.end_connect(end, end_site)
+    arrow.line.color.rgb = color
+    arrow.line.width = width
+    # python-pptx has no arrowhead API, so add the line's tailEnd directly.
+    head = OxmlElement("a:tailEnd")
+    head.set("type", "triangle")
+    head.set("w", "lg")
+    head.set("len", "lg")
+    arrow.line._get_or_add_ln().append(head)
+    return arrow
+
+
+def add_table(slide, left, top, column_widths, header, rows, *,
+              row_height=TABLE_ROW_HEIGHT, size=BODY_SIZE,
+              first_column_color=ACCENT):
+    """Add a table with a highlighted header row and return it.
+
+    column_widths sets the width of each column; the table is as wide as
+    their sum. Body cells in the first column use first_column_color.
+    """
+    width = sum(column_widths, Emu(0))
+    height = row_height * (len(rows) + 1)
+    frame = slide.shapes.add_table(len(rows) + 1, len(header), left, top,
+                                   width, height)
+    table = frame.table
+    table.horz_banding = False
+    for i, column_width in enumerate(column_widths):
+        table.columns[i].width = column_width
+    for row in table.rows:
+        row.height = row_height
+
+    for r, values in enumerate([header] + list(rows)):
+        for c, value in enumerate(values):
+            cell = table.cell(r, c)
+            cell.fill.solid()
+            if r == 0:
+                cell.fill.fore_color.rgb = PRIMARY
+                color, bold = BACKGROUND, True
+            else:
+                cell.fill.fore_color.rgb = BACKGROUND
+                color = first_column_color if c == 0 else TEXT
+                bold = c == 0
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.margin_left = cell.margin_right = TABLE_CELL_MARGIN
+            frame_text = cell.text_frame
+            frame_text.word_wrap = True
+            paragraph = frame_text.paragraphs[0]
+            paragraph.alignment = PP_ALIGN.LEFT
+            _style_run(paragraph.add_run(), value, size, color, BODY_FONT,
+                       bold)
+    return frame
 
 
 def _fill(shape, text, *, size, color, font, bold, align, anchor):
