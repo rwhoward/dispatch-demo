@@ -6,6 +6,7 @@ Slide modules use these instead of hard-coded colors and sizes.
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Emu, Inches, Pt
 
@@ -49,14 +50,62 @@ TABLE_CELL_MARGIN = Inches(0.12)
 # slide has a real title (slide.shapes.title) for outlines and screen readers.
 _TITLE_ONLY_LAYOUT = 5
 
+# Slide transitions, cycled by slide position: (element tag, attributes).
+# Every slide gets the next one in the list, all played slowly.
+TRANSITIONS = [
+    ("p:newsflash", {}),
+    ("p:wheel", {"spokes": "8"}),
+    ("p:checker", {}),
+    ("p:plus", {}),
+    ("p:randomBar", {}),
+    ("p:diamond", {}),
+]
+TRANSITION_SPEED = "slow"
+
+# Children of p:sld that come before p:transition in schema order.
+_BEFORE_TRANSITION = ("p:cSld", "p:clrMapOvr")
+
 
 def new_slide(prs):
-    """Add a slide with an empty title placeholder and the theme background."""
+    """Add a slide with an empty title placeholder and the theme background.
+
+    This is the only place the deck creates slides, so every slide gets its
+    transition here.
+    """
+    position = len(prs.slides)
     slide = prs.slides.add_slide(prs.slide_layouts[_TITLE_ONLY_LAYOUT])
     fill = slide.background.fill
     fill.solid()
     fill.fore_color.rgb = BACKGROUND
+    _set_transition(slide, position)
     return slide
+
+
+def _set_transition(slide, position):
+    """Give the slide the transition for its 0-based position in the deck.
+
+    python-pptx has no transition API, so write p:transition into the slide
+    XML directly, after p:cSld and p:clrMapOvr and before p:timing and
+    p:extLst, replacing any transition already there.
+    """
+    sld = slide._element
+    for old in sld.findall(qn("p:transition")):
+        sld.remove(old)
+
+    tag, attributes = TRANSITIONS[position % len(TRANSITIONS)]
+    transition = OxmlElement("p:transition")
+    transition.set("spd", TRANSITION_SPEED)
+    effect = OxmlElement(tag)
+    for name, value in attributes.items():
+        effect.set(name, value)
+    transition.append(effect)
+
+    before = [child for child in sld
+              if child.tag in {qn(t) for t in _BEFORE_TRANSITION}]
+    if before:
+        before[-1].addnext(transition)
+    else:
+        sld.insert(0, transition)
 
 
 def set_title(slide, left, top, width, height, text, *,
