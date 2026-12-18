@@ -6,11 +6,11 @@
   "landing": "auto-merge",
   "mergeMethod": "merge",
   "review": "agent",
-  "maxWorkers": 2,
+  "maxWorkers": 1,
   "idlePoll": 0,
   "commands": {
-    "setup": "",
-    "build": "",
+    "setup": "python -m pip install -r requirements.txt",
+    "build": "python -m deck.build",
     "test": "",
     "e2e": ""
   }
